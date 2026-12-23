@@ -133,16 +133,25 @@ ipcMain.handle("breathcraft:start", async (_event, opts = {}) => {
     sdk.on("metrics", handleMetrics);
     sdk.on("accumulatedMetrics", handleMetrics);
 
+    let lastStatus = "";
+    const emitStatus = (text) => {
+      const clean = String(text || "").trim();
+      if (!clean || clean === lastStatus) return;
+      lastStatus = clean;
+      sendToRenderer("breathcraft:status", { status: clean });
+    };
+
     sdk.on("processingStatus", (st) => {
-      sendToRenderer("breathcraft:status", { status: `SDK: ${st}` });
+      emitStatus(`SDK: ${st}`);
     });
 
     sdk.on("validationStatus", (_code, _ts, hint) => {
-      if (hint) sendToRenderer("breathcraft:status", { status: hint });
+      if (hint) emitStatus(hint);
     });
 
     sdk.on("error", (code, message) => {
-      sendToRenderer("breathcraft:error", { message: `[${code}] ${message || "SmartSpectra error"}` });
+      console.error("[Breathcraft SDK Error]", code, message);
+      emitStatus(`Notice: ${message || code}`);
     });
 
     if (typeof sdk.useCamera === "function") {
