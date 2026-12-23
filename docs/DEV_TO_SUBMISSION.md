@@ -10,11 +10,13 @@ tags: devchallenge, presagechallenge, electron, accessibility
 
 **Breathcraft** is a 100% hands-free, bio-responsive cosmic focus game built as a native desktop app with **Electron** and the official **Presage SmartSpectra SDK (`@smartspectra/node-sdk v3.5.0`)**.
 
-Instead of a keyboard or mouse, you pilot a glowing starship through cosmic gates using only your breath and presence. Slow, steady breathing raises your calm coherence and glides your ship smoothly through golden gates; fast or shallow breathing introduces gentle turbulence and illuminates a breathing-pacer halo to guide you back to center.
+Instead of a keyboard or mouse, you pilot a glowing starship through cosmic gates using only your breath and presence. Slow, steady breathing raises your **Calm Coherence** and glides your ship smoothly through golden gates; fast or shallow breathing introduces gentle turbulence and illuminates a breathing-pacer halo to guide you back to center.
 
 ## Demo
 
-- **Demo Video:** `[INSERT YOUTUBE LINK]`
+{% youtube OLtXzudYVME %}
+
+- **Demo Video:** https://youtu.be/OLtXzudYVME
 - **GitHub Repo:** https://github.com/LarynaB/arcanumfleet-breathcraft
 
 ## Code
@@ -27,8 +29,7 @@ https://github.com/LarynaB/arcanumfleet-breathcraft
 Breathcraft integrates `@smartspectra/node-sdk` (`v3.5.0`) in Electron's main process (`main.js`) and streams decoded physiological telemetry over a secure `contextBridge` IPC channel (`preload.js`) to a 60fps HTML5 Canvas renderer (`index.html`):
 
 1. **Live Signals Used:**
-   - **Breathing Rate (`rpm`)** — decoded from SmartSpectra protobuf `metrics` buffers via `decodeMetrics(buf)`.
-   - **Pulse Rate (`bpm`)** — displayed live in the HUD alongside breathing rate.
+   - **Breathing Rate (`rpm`)** — decoded from SmartSpectra protobuf `metrics` and `accumulatedMetrics` buffers via `decodeMetrics(buf)`.
    - **SDK Lifecycle & Positioning Hints** — `processingStatus` and `validationStatus` guide the user in real time.
 2. **Real-Time Bio-Feedback Loop:**
    - Breathing smoothly around a calm cadence (~8–15 rpm) increases the **Calm Coherence** score, quiets turbulence, turns the ship and pacer halo emerald/cyan, and smoothly guides the starship through oncoming golden gates.
@@ -38,7 +39,7 @@ Breathcraft integrates `@smartspectra/node-sdk` (`v3.5.0`) in Electron's main pr
 
 Entering **both** prize categories:
 
-- **Best Game or Interactive Experience:** Live contactless breathing and pulse signals directly shape ship stability, pacer halo color, and gate-clearing flow in real time — turning breath regulation into an intuitive, zero-controller arcade loop.
+- **Best Game or Interactive Experience:** Live contactless breathing signals directly shape ship stability, pacer halo color, and gate-clearing flow in real time — turning breath regulation into an intuitive, zero-controller arcade loop.
 - **Best Accessibility or Wellbeing Use:** Designed for people who want a calm micro-break or who benefit from **100% hands-free** interaction (motor accessibility, RSI recovery, or screen-fatigue resets). Every control is high-contrast, opt-in, and respectful.
 
 ## Consent and Data Handling
