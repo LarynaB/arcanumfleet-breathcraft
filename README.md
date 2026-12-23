@@ -1,5 +1,8 @@
 # Breathcraft × Presage SmartSpectra
 
+- **Live Web Preview:** https://arcanumfleet.tech/breathcraft.html
+- **Demo Video:** https://youtu.be/OLtXzudYVME
+
 **Breathcraft** is a 100% hands-free, bio-responsive cosmic focus game built with **Electron** and the official **Presage SmartSpectra SDK (`@smartspectra/node-sdk v3.5.0`)**.
 
 Your webcam reads live contactless **breathing rate** and **pulse** via SmartSpectra — calm, steady breathing stabilizes your starship's altitude and aligns it with golden cosmic gates; fast/shallow breathing triggers gentle turbulence and activates a visual breath-pacer halo.
