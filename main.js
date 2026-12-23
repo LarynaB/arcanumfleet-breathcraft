@@ -82,7 +82,8 @@ ipcMain.handle("breathcraft:start", async (_event, opts = {}) => {
       logLevel: SmartSpectraLogLevel ? SmartSpectraLogLevel.WARN : undefined,
     });
 
-    sdk.on("metrics", (buf) => {
+    let loggedOnce = false;
+    const handleMetrics = (buf) => {
       let data = buf;
       try {
         if (buf instanceof Uint8Array || Buffer.isBuffer(buf)) {
@@ -90,15 +91,28 @@ ipcMain.handle("breathcraft:start", async (_event, opts = {}) => {
         }
       } catch (_) {}
 
-      const lastVal = (arr) => (Array.isArray(arr) && arr.length ? arr[arr.length - 1]?.value : null);
+      if (!loggedOnce && data && typeof data === "object") {
+        loggedOnce = true;
+        console.log("[Breathcraft] First decoded SmartSpectra payload:", JSON.stringify(data).slice(0, 400));
+      }
+
+      const lastVal = (arr) => {
+        if (!Array.isArray(arr) || !arr.length) return null;
+        const item = arr[arr.length - 1];
+        return typeof item === "number" ? item : item?.value ?? null;
+      };
       const pulse =
         lastVal(data?.pulse?.rate) ??
-        data?.cardio?.pulseRate ??
+        lastVal(data?.pulse?.pulseRate) ??
+        data?.pulse?.pulseRateStrict?.value ??
+        lastVal(data?.cardio?.pulseRate) ??
+        data?.cardio?.pulseRateStrict?.value ??
         data?.pulseRate ??
         null;
       const breathing =
         lastVal(data?.breathing?.rate) ??
-        data?.breathing?.breathingRate ??
+        lastVal(data?.breathing?.breathingRate) ??
+        data?.breathing?.breathingRateStrict?.value ??
         data?.breathingRate ??
         null;
       const hrv =
@@ -114,7 +128,10 @@ ipcMain.handle("breathcraft:start", async (_event, opts = {}) => {
         hrv: typeof hrv === "number" && Number.isFinite(hrv) ? Number(hrv.toFixed(1)) : null,
         rawKeys: data && typeof data === "object" ? Object.keys(data).slice(0, 8) : [],
       });
-    });
+    };
+
+    sdk.on("metrics", handleMetrics);
+    sdk.on("accumulatedMetrics", handleMetrics);
 
     sdk.on("processingStatus", (st) => {
       sendToRenderer("breathcraft:status", { status: `SDK: ${st}` });
