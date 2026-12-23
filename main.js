@@ -1,0 +1,157 @@
+const path = require("path");
+require("dotenv").config();
+if (!process.env.PRESAGE_API_KEY) {
+  require("dotenv").config({ path: path.resolve(__dirname, "../../secrets/.env") });
+}
+const { app, BrowserWindow, ipcMain } = require("electron");
+const {
+  SmartSpectraSDK,
+  CameraSelection,
+  SmartSpectraLogLevel,
+  decodeMetrics,
+} = require("@smartspectra/node-sdk");
+
+let mainWindow = null;
+let sdk = null;
+let sessionActive = false;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1120,
+    height: 760,
+    backgroundColor: "#070b14",
+    title: "Breathcraft — Presage SmartSpectra Bio-Responsive Focus Game",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  mainWindow.loadFile(path.join(__dirname, "index.html"));
+  mainWindow.on("closed", () => {
+    stopSdk();
+    mainWindow = null;
+  });
+}
+
+function sendToRenderer(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+async function stopSdk() {
+  sessionActive = false;
+  if (!sdk) return;
+  const current = sdk;
+  sdk = null;
+  try {
+    if (typeof current.stopAsync === "function") {
+      await current.stopAsync();
+    } else if (typeof current.stop === "function") {
+      current.stop();
+    }
+  } catch (_) {}
+  try {
+    if (typeof current.destroy === "function") {
+      current.destroy();
+    }
+  } catch (_) {}
+}
+
+ipcMain.handle("breathcraft:check-env", async () => {
+  const hasKey = Boolean((process.env.PRESAGE_API_KEY || "").trim());
+  return { hasKey };
+});
+
+ipcMain.handle("breathcraft:start", async (_event, opts = {}) => {
+  if (!opts.consentGranted) {
+    return { ok: false, error: "Explicit camera consent is required before starting SmartSpectra." };
+  }
+  const apiKey = (process.env.PRESAGE_API_KEY || "").trim();
+  if (!apiKey) {
+    return { ok: false, error: "PRESAGE_API_KEY is not set in .env." };
+  }
+
+  await stopSdk();
+
+  try {
+    sdk = new SmartSpectraSDK({
+      apiKey,
+      logLevel: SmartSpectraLogLevel ? SmartSpectraLogLevel.WARN : undefined,
+    });
+
+    sdk.on("metrics", (buf) => {
+      let data = buf;
+      try {
+        if (buf instanceof Uint8Array || Buffer.isBuffer(buf)) {
+          data = decodeMetrics(buf);
+        }
+      } catch (_) {}
+
+      const lastVal = (arr) => (Array.isArray(arr) && arr.length ? arr[arr.length - 1]?.value : null);
+      const pulse =
+        lastVal(data?.pulse?.rate) ??
+        data?.cardio?.pulseRate ??
+        data?.pulseRate ??
+        null;
+      const breathing =
+        lastVal(data?.breathing?.rate) ??
+        data?.breathing?.breathingRate ??
+        data?.breathingRate ??
+        null;
+      const hrv =
+        lastVal(data?.pulse?.hrv) ??
+        data?.cardio?.hrv ??
+        data?.hrv ??
+        null;
+
+      sendToRenderer("breathcraft:metrics", {
+        ts: Date.now(),
+        pulse: typeof pulse === "number" && Number.isFinite(pulse) ? Number(pulse.toFixed(1)) : null,
+        breathing: typeof breathing === "number" && Number.isFinite(breathing) ? Number(breathing.toFixed(1)) : null,
+        hrv: typeof hrv === "number" && Number.isFinite(hrv) ? Number(hrv.toFixed(1)) : null,
+        rawKeys: data && typeof data === "object" ? Object.keys(data).slice(0, 8) : [],
+      });
+    });
+
+    sdk.on("processingStatus", (st) => {
+      sendToRenderer("breathcraft:status", { status: `SDK: ${st}` });
+    });
+
+    sdk.on("validationStatus", (_code, _ts, hint) => {
+      if (hint) sendToRenderer("breathcraft:status", { status: hint });
+    });
+
+    sdk.on("error", (code, message) => {
+      sendToRenderer("breathcraft:error", { message: `[${code}] ${message || "SmartSpectra error"}` });
+    });
+
+    if (typeof sdk.useCamera === "function") {
+      sdk.useCamera(CameraSelection ? CameraSelection.DEFAULT : undefined);
+    }
+    sdk.start();
+    sessionActive = true;
+    sendToRenderer("breathcraft:status", { status: "LIVE_CAMERA_ACTIVE" });
+    return { ok: true };
+  } catch (err) {
+    await stopSdk();
+    return { ok: false, error: err?.message || String(err) };
+  }
+});
+
+ipcMain.handle("breathcraft:stop", async () => {
+  await stopSdk();
+  sendToRenderer("breathcraft:status", { status: "STOPPED" });
+  return { ok: true };
+});
+
+app.whenReady().then(createWindow);
+app.on("window-all-closed", async () => {
+  await stopSdk();
+  if (process.platform !== "darwin") app.quit();
+});
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+});

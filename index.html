@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breathcraft — Presage SmartSpectra Bio-Responsive Focus Game</title>
+<style>
+  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --accent:#38bdf8; --green:#34d399; --gold:#fbbf24; --red:#f87171; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); overflow-x:hidden; }
+  .wrap { max-width:1060px; margin:0 auto; padding:18px 20px 32px; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  h1 { margin:0; font-size:24px; color:#fff; }
+  h1 span { color:var(--accent); }
+  .sub { font-size:12.5px; color:var(--muted); }
+  .hud { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
+  .stat { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
+  .stat label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .stat b { font-size:24px; color:#fff; }
+  .canvas-box { position:relative; border-radius:16px; overflow:hidden; border:1px solid rgba(56,189,248,.35); background:#040812; margin-bottom:14px; }
+  canvas { display:block; width:100%; height:410px; }
+  .overlay { position:absolute; inset:0; background:rgba(7,11,20,.92); display:flex; align-items:center; justify-content:center; padding:24px; }
+  .modal { max-width:560px; background:var(--panel); border:1px solid rgba(56,189,248,.4); border-radius:16px; padding:22px; }
+  .modal h2 { margin:0 0 8px; font-size:19px; color:#fff; }
+  .modal p, .modal li { font-size:13.5px; color:var(--muted); line-height:1.55; }
+  .modal ul { padding-left:18px; margin:8px 0 14px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .btn { cursor:pointer; font-family:inherit; font-size:13.5px; font-weight:700; border-radius:10px; padding:10px 16px; border:1px solid transparent; }
+  .btn.primary { background:var(--accent); color:#020617; }
+  .btn.danger { background:rgba(248,113,113,.16); color:var(--red); border-color:rgba(248,113,113,.4); }
+  .btn.ghost { background:#111c33; color:var(--text); border-color:var(--border); }
+  .pill { font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:999px; background:rgba(56,189,248,.14); color:var(--accent); border:1px solid rgba(56,189,248,.35); }
+  .notice { font-size:12px; color:var(--muted); background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Breathcraft <span>× Presage SmartSpectra</span></h1>
+      <div class="sub">100% Hands-Free Bio-Responsive Focus Game · Powered by live camera Breathing Rate &amp; Pulse</div>
+    </div>
+    <div class="row">
+      <span class="pill" id="sdk-status">Awaiting Consent</span>
+      <button class="btn ghost" id="btn-clear">Clear Session Data</button>
+      <button class="btn danger" id="btn-stop" style="display:none;">Stop Camera</button>
+    </div>
+  </div>
+
+  <div class="hud">
+    <div class="stat"><label>Breathing Rate</label><b id="val-br">--</b> <span class="sub">rpm</span></div>
+    <div class="stat"><label>Pulse Rate</label><b id="val-hr">--</b> <span class="sub">bpm</span></div>
+    <div class="stat"><label>Calm Coherence</label><b id="val-calm">--</b></div>
+    <div class="stat"><label>Gates Cleared</label><b id="val-score">0</b></div>
+  </div>
+
+  <div class="canvas-box">
+    <canvas id="game" width="1020" height="410"></canvas>
+    <div class="overlay" id="consent-overlay">
+      <div class="modal">
+        <h2>Camera Consent &amp; Responsible Data Handling</h2>
+        <p><strong>Breathcraft</strong> uses your webcam via the <strong>Presage SmartSpectra SDK</strong> to read live contactless breathing rate and pulse so you can pilot your starship 100% hands-free.</p>
+        <ul>
+          <li><strong>Explicit Opt-In:</strong> Your camera never activates until you click <em>Allow Camera &amp; Launch</em> below, and stops immediately when you click <em>Stop Camera</em> or close the app.</li>
+          <li><strong>Zero Local Video Storage:</strong> Breathcraft never records, saves, or uploads raw video files. Metrics stay in volatile memory only and can be wiped anytime with <em>Clear Session Data</em>.</li>
+          <li><strong>Wellness &amp; Play Only:</strong> Not a medical device — does not diagnose, treat, or provide clinical advice.</li>
+        </ul>
+        <div class="row">
+          <button class="btn primary" id="btn-consent">Allow Camera &amp; Launch SmartSpectra</button>
+        </div>
+        <p id="consent-err" style="color:var(--red);margin-top:10px;display:none;"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="notice">
+    <strong>How to Play (Hands-Free):</strong> Sit comfortably in front of your camera. Slow, steady breathing (~8–15 rpm) stabilizes your starship's altitude and aligns it with golden cosmic gates. Fast/shallow breathing creates gentle turbulence and activates the visual breath-pacer ring.
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let state = {
+  running: false,
+  br: null,
+  hr: null,
+  calm: 0.72,
+  score: 0,
+  shipY: 205,
+  targetY: 205,
+  t: 0,
+  gates: [],
+  stars: Array.from({ length: 70 }, () => ({ x: Math.random() * 1020, y: Math.random() * 410, r: Math.random() * 1.8 + 0.4, s: Math.random() * 1.2 + 0.3 })),
+};
+
+function spawnGate() {
+  state.gates.push({ x: 1060, y: 120 + Math.random() * 170, r: 44, cleared: false });
+}
+
+function updateCalm() {
+  if (state.br == null && state.hr == null) return;
+  let score = 0.75;
+  if (state.br != null) {
+    // Ideal calm breathing ~ 6-15 rpm
+    const diff = Math.abs(state.br - 11);
+    score = Math.max(0.15, Math.min(1.0, 1.0 - diff / 14));
+  }
+  state.calm = state.calm * 0.8 + score * 0.2;
+  document.getElementById("val-calm").textContent = Math.round(state.calm * 100) + "%";
+}
+
+function draw() {
+  state.t += 0.02;
+  ctx.fillStyle = "#040812";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Stars
+  for (const s of state.stars) {
+    s.x -= s.s * (0.8 + state.calm);
+    if (s.x < 0) { s.x = canvas.width; s.y = Math.random() * canvas.height; }
+    ctx.fillStyle = "rgba(148,163,184,0.65)";
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Breath pacer halo
+  const pacerR = 34 + Math.sin(state.t * 0.9) * 14;
+  ctx.strokeStyle = state.calm > 0.65 ? "rgba(52,211,153,0.35)" : "rgba(251,191,36,0.45)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(170, state.shipY, pacerR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Gates
+  if (state.running && (state.gates.length === 0 || state.gates[state.gates.length - 1].x < 720)) {
+    spawnGate();
+  }
+  for (const g of state.gates) {
+    g.x -= 2.2;
+    if (!g.cleared && Math.abs(g.x - 170) < 22 && Math.abs(g.y - state.shipY) < g.r) {
+      g.cleared = true;
+      state.score += 1;
+      document.getElementById("val-score").textContent = String(state.score);
+    }
+    ctx.strokeStyle = g.cleared ? "#34d399" : "#fbbf24";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  state.gates = state.gates.filter((g) => g.x > -60);
+
+  // Ship altitude responds smoothly to calm coherence + breathing rhythm
+  const turbulence = (1 - state.calm) * Math.sin(state.t * 7) * 28;
+  const nextGate = state.gates.find((g) => !g.cleared && g.x > 150);
+  const desired = nextGate ? nextGate.y : 205;
+  state.targetY = state.calm > 0.55 ? desired : 205 + turbulence * 2;
+  state.shipY += (state.targetY - state.shipY) * (0.02 + state.calm * 0.05) + turbulence * 0.08;
+
+  // Starship
+  ctx.save();
+  ctx.translate(170, state.shipY);
+  ctx.fillStyle = state.calm > 0.65 ? "#38bdf8" : "#fbbf24";
+  ctx.beginPath();
+  ctx.moveTo(22, 0);
+  ctx.lineTo(-14, -11);
+  ctx.lineTo(-8, 0);
+  ctx.lineTo(-14, 11);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  requestAnimationFrame(draw);
+}
+draw();
+
+if (window.breathcraft) {
+  window.breathcraft.onMetrics((m) => {
+    if (m.breathing != null) { state.br = m.breathing; document.getElementById("val-br").textContent = m.breathing; }
+    if (m.pulse != null) { state.hr = m.pulse; document.getElementById("val-hr").textContent = m.pulse; }
+    updateCalm();
+  });
+  window.breathcraft.onStatus((s) => {
+    document.getElementById("sdk-status").textContent = s.status;
+  });
+  window.breathcraft.onError((e) => {
+    const el = document.getElementById("consent-err");
+    el.textContent = e.message;
+    el.style.display = "block";
+  });
+}
+
+document.getElementById("btn-consent").addEventListener("click", async () => {
+  const errEl = document.getElementById("consent-err");
+  errEl.style.display = "none";
+  const res = await window.breathcraft.start({ consentGranted: true });
+  if (!res.ok) {
+    errEl.textContent = res.error || "Failed to start SmartSpectra SDK.";
+    errEl.style.display = "block";
+    return;
+  }
+  state.running = true;
+  document.getElementById("consent-overlay").style.display = "none";
+  document.getElementById("btn-stop").style.display = "inline-block";
+});
+
+document.getElementById("btn-stop").addEventListener("click", async () => {
+  await window.breathcraft.stop();
+  state.running = false;
+  document.getElementById("consent-overlay").style.display = "flex";
+  document.getElementById("btn-stop").style.display = "none";
+});
+
+document.getElementById("btn-clear").addEventListener("click", () => {
+  state.br = null; state.hr = null; state.score = 0; state.gates = [];
+  document.getElementById("val-br").textContent = "--";
+  document.getElementById("val-hr").textContent = "--";
+  document.getElementById("val-calm").textContent = "--";
+  document.getElementById("val-score").textContent = "0";
+});
+</script>
+</body>
+</html>
